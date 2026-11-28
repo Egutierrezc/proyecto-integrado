@@ -1,18 +1,25 @@
 #!/usr/bin/env python
-"""Comando para ejecutar tareas administrativas de Django."""
+"""Django's command-line utility for administrative tasks."""
 import os
 import sys
 
+try:
+    import pymysql
+    pymysql.install_as_MySQLdb()
+except ImportError:
+    pass
+
 
 def main():
-    """Ejecuta el comando de Django indicado en la terminal."""
+    """Run administrative tasks."""
     os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings.development')
     try:
         from django.core.management import execute_from_command_line
     except ImportError as exc:
         raise ImportError(
-            "No se pudo importar Django. Comprueba que esté instalado y "
-            "disponible en PYTHONPATH, y que hayas activado el entorno virtual."
+            "Couldn't import Django. Are you sure it's installed and "
+            "available on your PYTHONPATH environment variable? Did you "
+            "forget to activate a virtual environment?"
         ) from exc
     execute_from_command_line(sys.argv)
 

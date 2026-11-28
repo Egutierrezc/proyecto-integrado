@@ -1,8 +1,20 @@
 document.addEventListener('DOMContentLoaded', () => {
     const dialogs = document.querySelectorAll('dialog');
+    const basicDialog = document.getElementById('basic-dialog');
+    const factorDialog = document.getElementById('factor-dialog');
+    const deleteDialog = document.getElementById('delete-dialog');
+
     const basicForm = document.getElementById('basic-form');
     const qualificationForm = document.getElementById('qualification-form');
+    const deleteForm = document.getElementById('delete-form');
+
+    const basicTitle = document.getElementById('basic-title');
+    const basicSubtitle = document.getElementById('basic-subtitle');
     const entryStatus = document.getElementById('entry-status');
+    const selectionStatus = document.getElementById('selection-status');
+    const deleteStatus = document.getElementById('delete-status');
+    const deleteTargetLabel = document.getElementById('delete-target-label');
+
     const entryModeInput = qualificationForm.querySelector('[name="entry_mode"]');
     const calculationConfirmedInput = qualificationForm.querySelector(
         '[name="calculation_confirmed"]',
@@ -22,7 +34,59 @@ document.addEventListener('DOMContentLoaded', () => {
     const factorResults = qualificationForm.querySelectorAll(
         '[data-factor-result]',
     );
+
+    const btnCreate = document.querySelector('[data-action="create"]');
+    const btnEdit = document.querySelector('[data-action="edit"]');
+    const btnDelete = document.querySelector('[data-action="delete"]');
+    const btnCopy = document.querySelector('[data-action="copy"]');
+
     let calculationIsCurrent = false;
+    let selectedRow = null;
+    let currentFormMode = 'create'; // 'create' | 'edit' | 'copy'
+    let loadedDetail = null;
+
+    const getCsrfToken = () =>
+        qualificationForm.querySelector('[name="csrfmiddlewaretoken"]').value;
+
+    const updateToolbarState = () => {
+        const hasSelection = Boolean(selectedRow);
+        const isLocal = selectedRow?.dataset.isLocal === 'true';
+
+        btnEdit.disabled = !hasSelection;
+        btnCopy.disabled = !hasSelection;
+        btnDelete.disabled = !hasSelection || !isLocal;
+
+        if (!hasSelection) {
+            selectionStatus.textContent =
+                'Selecciona una fila para habilitar Modificar, Eliminar o Copiar';
+        } else if (!isLocal) {
+            selectionStatus.textContent = `Seleccionado: ${selectedRow.dataset.label} (Registro Bolsa/Sistema: al modificar se creará copia local)`;
+        } else {
+            selectionStatus.textContent = `Seleccionado: ${selectedRow.dataset.label}`;
+        }
+    };
+
+    document.querySelectorAll('.selectable-row').forEach((row) => {
+        const toggleRow = () => {
+            if (selectedRow === row) {
+                row.classList.remove('is-selected');
+                selectedRow = null;
+            } else {
+                selectedRow?.classList.remove('is-selected');
+                row.classList.add('is-selected');
+                selectedRow = row;
+            }
+            updateToolbarState();
+        };
+
+        row.addEventListener('click', toggleRow);
+        row.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                toggleRow();
+            }
+        });
+    });
 
     const updateSaveButton = () => {
         const needsCalculation =
@@ -31,9 +95,12 @@ document.addEventListener('DOMContentLoaded', () => {
             input.required = entryModeInput.value === 'amounts';
         });
         saveButton.disabled = needsCalculation;
-        saveButton.textContent = needsCalculation
-            ? 'Calcula antes de grabar'
-            : 'Grabar';
+        if (needsCalculation) {
+            saveButton.textContent = 'Calcula antes de grabar';
+        } else {
+            saveButton.textContent =
+                currentFormMode === 'edit' ? 'Guardar cambios' : 'Grabar';
+        }
     };
 
     const clearCalculatedPreview = () => {
@@ -64,6 +131,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const resetEntry = () => {
         basicForm.reset();
         qualificationForm.reset();
+        loadedDetail = null;
         calculationIsCurrent = false;
         qualificationForm.querySelectorAll('[aria-invalid]').forEach((input) => {
             input.removeAttribute('aria-invalid');
@@ -72,13 +140,130 @@ document.addEventListener('DOMContentLoaded', () => {
         entryStatus.textContent = '';
     };
 
+    const fillFormFromDetail = (data, { isCopy = false } = {}) => {
+        loadedDetail = data;
+        basicForm.querySelector('[name="market"]').value = data.market;
+        basicForm.querySelector('[name="instrument"]').value = data.instrument;
+        basicForm.querySelector('[name="description"]').value = data.description;
+        basicForm.querySelector('[name="payment_date"]').value = data.payment_date;
+        basicForm.querySelector('[name="event_sequence"]').value = isCopy
+            ? Number(data.event_sequence) + 1
+            : data.event_sequence;
+        basicForm.querySelector('[name="tipo_sociedad"]').value =
+            data.tipo_sociedad || 'A';
+        basicForm.querySelector('[name="dividend_number"]').value =
+            data.dividend_number ?? 0;
+        basicForm.querySelector('[name="historical_value"]').value =
+            data.historical_value || '';
+        basicForm.querySelector('[name="exercise"]').value = data.exercise;
+        basicForm.querySelector('[name="update_factor"]').value =
+            data.update_factor || '0';
+        basicForm.querySelector('[name="isfut_isift"]').checked = Boolean(
+            data.isfut_isift,
+        );
+
+        for (const [num, val] of Object.entries(data.amounts || {})) {
+            const input = qualificationForm.querySelector(`[name="amount_${num}"]`);
+            if (input) input.value = val;
+        }
+        for (const [num, val] of Object.entries(data.factors || {})) {
+            const input = qualificationForm.querySelector(`[name="factor_${num}"]`);
+            if (input) input.value = val;
+        }
+    };
+
+    const openCreateModal = () => {
+        resetEntry();
+        currentFormMode = 'create';
+        qualificationForm.action = qualificationForm.dataset.createUrl;
+        basicTitle.textContent = 'Ingresar calificación';
+        basicSubtitle.textContent = 'Completa los datos del instrumento y del evento.';
+        basicDialog?.showModal();
+    };
+
+    const openEditOrCopyModal = async (mode) => {
+        if (!selectedRow) return;
+        resetEntry();
+        currentFormMode = mode;
+        try {
+            const response = await fetch(selectedRow.dataset.detailUrl);
+            if (!response.ok) {
+                alert('No se pudo obtener el detalle de la calificación.');
+                return;
+            }
+            const data = await response.json();
+            fillFormFromDetail(data, { isCopy: mode === 'copy' });
+
+            if (mode === 'edit') {
+                qualificationForm.action = selectedRow.dataset.editUrl;
+                basicTitle.textContent = 'Modificar calificación';
+                basicSubtitle.textContent =
+                    selectedRow.dataset.isLocal === 'true'
+                        ? 'Actualiza los datos del registro seleccionado.'
+                        : 'Se creará una versión local del corredor sobre este registro de Bolsa.';
+            } else {
+                qualificationForm.action = qualificationForm.dataset.createUrl;
+                basicTitle.textContent = 'Copiar calificación';
+                basicSubtitle.textContent =
+                    'Revisa la secuencia de evento sugerida y ajusta los datos para el nuevo registro.';
+            }
+            basicDialog?.showModal();
+        } catch (error) {
+            console.error('Error al cargar detalle:', error);
+            alert('Error de red al cargar los datos del registro.');
+        }
+    };
+
+    btnCreate?.addEventListener('click', openCreateModal);
+    btnEdit?.addEventListener('click', () => openEditOrCopyModal('edit'));
+    btnCopy?.addEventListener('click', () => openEditOrCopyModal('copy'));
+
+    btnDelete?.addEventListener('click', () => {
+        if (!selectedRow || selectedRow.dataset.isLocal !== 'true') return;
+        deleteTargetLabel.textContent = selectedRow.dataset.label;
+        deleteStatus.textContent = '';
+        deleteDialog?.showModal();
+    });
+
+    document.querySelectorAll('[data-close-delete]').forEach((btn) => {
+        btn.addEventListener('click', () => deleteDialog?.close());
+    });
+
+    deleteForm?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!selectedRow) return;
+        const confirmBtn = document.getElementById('confirm-delete-btn');
+        confirmBtn.disabled = true;
+        deleteStatus.textContent = 'Eliminando registro…';
+        try {
+            const response = await fetch(selectedRow.dataset.deleteUrl, {
+                method: 'DELETE',
+                headers: {
+                    'X-CSRFToken': getCsrfToken(),
+                },
+            });
+            const result = await response.json();
+            if (!response.ok) {
+                deleteStatus.textContent = (result.errors || ['Error al eliminar.']).join(' ');
+                return;
+            }
+            window.location.reload();
+        } catch (error) {
+            deleteStatus.textContent = 'No se pudo eliminar. Revisa tu conexión.';
+        } finally {
+            confirmBtn.disabled = false;
+        }
+    });
+
     updateSaveButton();
+    updateToolbarState();
+
     basicForm.addEventListener('submit', (event) => {
         event.preventDefault();
     });
 
     if (new URLSearchParams(window.location.search).get('nuevo') === '1') {
-        document.getElementById('basic-dialog')?.showModal();
+        openCreateModal();
     }
 
     document.querySelectorAll('[data-open-dialog]').forEach((button) => {
@@ -108,8 +293,19 @@ document.addEventListener('DOMContentLoaded', () => {
                     basicForm.querySelector('[name="isfut_isift"]').checked
                         ? 'on'
                         : '';
-                invalidateCalculation({ clearFactors: true });
-                qualificationForm.querySelector('[data-tab="amounts"]').click();
+
+                if (loadedDetail && loadedDetail.entry_mode === 'factors') {
+                    invalidateCalculation({ clearFactors: false });
+                    qualificationForm.querySelector('[data-tab="factors"]').click();
+                } else if (loadedDetail && loadedDetail.entry_mode === 'amounts') {
+                    invalidateCalculation({ clearFactors: false });
+                    qualificationForm.querySelector('[data-tab="amounts"]').click();
+                    entryStatus.textContent =
+                        'Presiona "Calcular factores" para recalcular antes de guardar.';
+                } else {
+                    invalidateCalculation({ clearFactors: true });
+                    qualificationForm.querySelector('[data-tab="amounts"]').click();
+                }
             }
             currentDialog?.close();
             nextDialog?.showModal();
@@ -192,9 +388,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     method: 'POST',
                     body: new FormData(qualificationForm),
                     headers: {
-                        'X-CSRFToken': qualificationForm.querySelector(
-                            '[name="csrfmiddlewaretoken"]',
-                        ).value,
+                        'X-CSRFToken': getCsrfToken(),
                     },
                 });
                 const result = await response.json();
@@ -241,14 +435,16 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         entryStatus.textContent = 'Guardando calificación…';
         saveButton.disabled = true;
+
+        const isEdit = currentFormMode === 'edit';
+        const formData = new FormData(qualificationForm);
+
         try {
             const response = await fetch(qualificationForm.action, {
-                method: 'POST',
-                body: new FormData(qualificationForm),
+                method: isEdit ? 'PUT' : 'POST',
+                body: isEdit ? new URLSearchParams(formData) : formData,
                 headers: {
-                    'X-CSRFToken': qualificationForm.querySelector(
-                        '[name="csrfmiddlewaretoken"]',
-                    ).value,
+                    'X-CSRFToken': getCsrfToken(),
                 },
             });
             const result = await response.json();
@@ -274,7 +470,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 0);
     });
 
-    dialogs.forEach((dialog) => {
+    [basicDialog, factorDialog].forEach((dialog) => {
+        if (!dialog) return;
         dialog.addEventListener('cancel', () => {
             resetEntry();
         });

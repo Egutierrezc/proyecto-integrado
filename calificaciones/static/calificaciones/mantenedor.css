@@ -844,3 +844,25 @@ th {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
+.selectable-row {
+    cursor: pointer;
+    transition: background-color 110ms ease;
+}
+
+.selectable-row:hover td {
+    background: #1c2826;
+}
+
+.selectable-row.is-selected td {
+    background: #173830;
+    color: #ffffff;
+}
+
+.button-danger {
+    color: #fff;
+    background: #b83b3b;
+}
+
+.button-danger:hover:not(:disabled) {
+    background: #9c2e2e;
+}

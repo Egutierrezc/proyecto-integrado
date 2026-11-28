@@ -16,6 +16,10 @@ MARKET_CHOICES = (
     ('CFI', 'CFI'),
     ('FM', 'Fondos mutuos'),
 )
+TIPO_SOCIEDAD_CHOICES = (
+    ('A', 'Abierta (A)'),
+    ('C', 'Cerrada (C)'),
+)
 ENTRY_MODE_CHOICES = (
     ('factors', 'Ingreso por factores'),
     ('amounts', 'Montos Certificado 70 / 1948'),
@@ -75,6 +79,9 @@ class QualificationEntryForm(forms.Form):
     description = forms.CharField(max_length=200, required=False)
     dividend_number = forms.IntegerField(min_value=0, required=False, initial=0)
     event_capital = forms.IntegerField(min_value=0, required=False, initial=0)
+    tipo_sociedad = forms.ChoiceField(
+        choices=TIPO_SOCIEDAD_CHOICES, required=False, initial='A'
+    )
     historical_value = DecimalInputField(required=False)
     update_factor = DecimalInputField(required=False)
     isfut_isift = forms.BooleanField(required=False)
@@ -87,12 +94,14 @@ class QualificationEntryForm(forms.Form):
             self.fields[f'factor_{number}'] = forms.DecimalField(
                 max_digits=9,
                 decimal_places=8,
+                min_value=Decimal(0),
                 max_value=Decimal(1),
                 required=False,
             )
         self.fields['factor_19B'] = forms.DecimalField(
             max_digits=9,
             decimal_places=8,
+            min_value=Decimal(0),
             max_value=Decimal(1),
             required=False,
         )
@@ -103,6 +112,9 @@ class QualificationEntryForm(forms.Form):
         cleaned_data = super().clean()
         if self.errors:
             return cleaned_data
+
+        if not cleaned_data.get('tipo_sociedad'):
+            cleaned_data['tipo_sociedad'] = 'A'
 
         if cleaned_data['entry_mode'] == 'amounts':
             missing_amounts = [
