@@ -47,7 +47,7 @@
                         <h1>Calificaciones tributarias</h1>
                         <p class="subtitle">Dividendos, remesas y distribuciones</p>
                     </div>
-                    <span class="prototype-tag">Vista previa</span>
+                    <span class="prototype-tag">CRUD Activo</span>
                 </header>
 
                 <section class="panel filters-panel" aria-labelledby="filters-title">
@@ -71,7 +71,7 @@
                             Origen
                             <select name="origin">
                                 <option value="">Todos los orígenes</option>
-                                <option value="system" {% if selected_origin == 'system' %}selected{% endif %}>Sistema</option>
+                                <option value="system" {% if selected_origin == 'system' %}selected{% endif %}>Sistema / Bolsa</option>
                                 <option value="broker" {% if selected_origin == 'broker' %}selected{% endif %}>Corredor</option>
                             </select>
                         </label>
@@ -85,7 +85,7 @@
                             </select>
                         </label>
                         <label class="pending-filter">
-                            <input type="checkbox" name="pending">
+                            <input type="checkbox" name="pending" {% if pending_only %}checked{% endif %}>
                             <span>Calificación pendiente</span>
                         </label>
                         <div class="filter-actions">
@@ -99,12 +99,12 @@
                     <div class="section-title grid-heading">
                         <div>
                             <h2 id="grid-title">Registros</h2>
-                            <p>La grilla seguirá el orden y las columnas del mantenedor.</p>
+                            <p>Haz clic en una fila para seleccionar, modificar, eliminar o copiar.</p>
                         </div>
                         <span class="result-count">{{ result_count }} resultados</span>
                     </div>
                     <div class="table-wrap">
-                        <table>
+                        <table id="qualifications-table">
                             <thead>
                                 <tr>
                                     <th>Ejercicio</th>
@@ -122,7 +122,14 @@
                             </thead>
                             <tbody>
                                 {% for row in qualification_rows %}
-                                <tr>
+                                <tr class="selectable-row"
+                                    tabindex="0"
+                                    data-id="{{ row.qualification.pk }}"
+                                    data-is-local="{{ row.is_local|yesno:'true,false' }}"
+                                    data-label="{{ row.qualification.instrument }} · Ejercicio {{ row.qualification.exercise }} · Sec. {{ row.qualification.event_sequence }}"
+                                    data-detail-url="{% url 'detalle_calificacion' row.qualification.pk %}"
+                                    data-edit-url="{% url 'modificar_calificacion' row.qualification.pk %}"
+                                    data-delete-url="{% url 'eliminar_calificacion' row.qualification.pk %}">
                                     <td>{{ row.qualification.exercise }}</td>
                                     <td>{{ row.qualification.instrument }}</td>
                                     <td>{{ row.qualification.payment_date|date:"d-m-Y" }}</td>
@@ -149,14 +156,14 @@
                     </div>
                     <footer class="grid-footer">
                         <div class="record-actions">
-                            <button class="button button-primary" type="button" data-open-dialog="basic-dialog">Ingresar</button>
-                            <button class="button button-secondary" type="button" disabled>Modificar</button>
-                            <button class="button button-secondary" type="button" disabled>Eliminar</button>
-                            <button class="button button-secondary" type="button" disabled>Copiar</button>
+                            <button class="button button-primary" type="button" data-action="create">Ingresar</button>
+                            <button class="button button-secondary" type="button" data-action="edit" disabled>Modificar</button>
+                            <button class="button button-secondary" type="button" data-action="delete" disabled>Eliminar</button>
+                            <button class="button button-secondary" type="button" data-action="copy" disabled>Copiar</button>
                             <button class="button button-secondary" type="button" disabled>Carga x factor</button>
                             <button class="button button-secondary" type="button" disabled>Carga x monto</button>
                         </div>
-                        <span class="prototype-note">Edición, eliminación y cargas masivas pendientes</span>
+                        <span class="prototype-note" id="selection-status">Selecciona una fila para habilitar Modificar, Eliminar o Copiar</span>
                     </footer>
                 </section>
             </main>
@@ -169,7 +176,7 @@
                 <div>
                     <p class="eyebrow">PASO 1 DE 2</p>
                     <h2 id="basic-title">Ingresar calificación</h2>
-                    <p>Completa los datos del instrumento y del evento.</p>
+                    <p id="basic-subtitle">Completa los datos del instrumento y del evento.</p>
                 </div>
                 <button class="icon-button" type="button" data-close-dialog aria-label="Cerrar">×</button>
             </header>
@@ -179,7 +186,7 @@
                 <label>Descripción<input name="description" type="text" maxlength="200" placeholder="Descripción del dividendo"></label>
                 <label>Fecha pago<input name="payment_date" type="date" required></label>
                 <label>Secuencia evento<input name="event_sequence" type="number" min="10001" placeholder="Mayor a 10.000" required></label>
-                <label>Evento de capital<input name="event_capital" type="number" min="0" value="0" step="1"></label>
+                <label>Tipo sociedad<select name="tipo_sociedad"><option value="A">Abierta (A)</option><option value="C">Cerrada (C)</option></select></label>
                 <label>Dividendo<input name="dividend_number" type="number" min="0" value="0" step="1"></label>
                 <label>Valor histórico<input name="historical_value" type="number" step="any"></label>
                 <label>Año comercial<select name="exercise" required>{% for year in commercial_years %}<option value="{{ year }}" {% if year == 2025 %}selected{% endif %}>{{ year }}</option>{% endfor %}</select></label>
@@ -194,14 +201,14 @@
     </dialog>
 
     <dialog class="modal factor-modal" id="factor-dialog" aria-labelledby="factor-title">
-        <form method="post" action="{% url 'ingresar_calificacion' %}" class="modal-form" id="qualification-form" data-calculate-url="{% url 'calcular_factores' %}">
+        <form method="post" action="{% url 'ingresar_calificacion' %}" data-create-url="{% url 'ingresar_calificacion' %}" class="modal-form" id="qualification-form" data-calculate-url="{% url 'calcular_factores' %}">
             {% csrf_token %}
             <input type="hidden" name="market" id="entry-market">
             <input type="hidden" name="instrument" id="entry-instrument">
             <input type="hidden" name="description" id="entry-description">
             <input type="hidden" name="payment_date" id="entry-payment_date">
             <input type="hidden" name="event_sequence" id="entry-event_sequence">
-            <input type="hidden" name="event_capital" id="entry-event_capital">
+            <input type="hidden" name="tipo_sociedad" id="entry-tipo_sociedad" value="A">
             <input type="hidden" name="dividend_number" id="entry-dividend_number">
             <input type="hidden" name="historical_value" id="entry-historical_value">
             <input type="hidden" name="exercise" id="entry-exercise">
@@ -278,13 +285,13 @@
                 {% for number, label in factor_fields %}
                 <label class="factor-field">
                     <span><b>Factor {{ number }}</b><small>{{ label }}</small></span>
-                    <input name="factor_{{ number }}" type="number" step="0.00000001" max="1" placeholder="0.00000000" aria-label="Factor {{ number }}: {{ label }}">
+                    <input name="factor_{{ number }}" type="number" step="0.00000001" min="0" max="1" placeholder="0.00000000" aria-label="Factor {{ number }}: {{ label }}">
                 </label>
                 {% endfor %}
                 {% for number, label in manual_factor_fields %}
                 <label class="factor-field">
                     <span><b>Factor {{ number }}</b><small>{{ label }} · Ingreso manual</small></span>
-                    <input name="factor_{{ number }}" type="number" step="0.00000001" max="1" placeholder="0.00000000" aria-label="Factor {{ number }}: {{ label }}">
+                    <input name="factor_{{ number }}" type="number" step="0.00000001" min="0" max="1" placeholder="0.00000000" aria-label="Factor {{ number }}: {{ label }}">
                 </label>
                 {% endfor %}
             </section>
@@ -293,6 +300,29 @@
                 <span class="entry-status" id="entry-status" role="status" aria-live="polite"></span>
                 <button class="button button-secondary" type="button" data-close-dialog>Cancelar</button>
                 <button class="button button-primary" type="submit" data-save-qualification disabled>Calcula antes de grabar</button>
+            </footer>
+        </form>
+    </dialog>
+
+    <dialog class="modal" id="delete-dialog" aria-labelledby="delete-title">
+        <form class="modal-form" id="delete-form">
+            {% csrf_token %}
+            <header class="modal-header">
+                <div>
+                    <p class="eyebrow">CONFIRMACIÓN</p>
+                    <h2 id="delete-title">Eliminar calificación</h2>
+                    <p>Esta acción marcará el registro como eliminado y quedará registrada en auditoría.</p>
+                </div>
+                <button class="icon-button" type="button" data-close-delete aria-label="Cerrar">×</button>
+            </header>
+            <div style="padding: 20px 24px;">
+                <p style="margin: 0 0 8px;">¿Estás seguro de eliminar la calificación seleccionada?</p>
+                <strong id="delete-target-label" style="color: #79d9b5;"></strong>
+                <p class="entry-status" id="delete-status" style="margin-top: 12px;"></p>
+            </div>
+            <footer class="modal-actions">
+                <button class="button button-secondary" type="button" data-close-delete>Cancelar</button>
+                <button class="button button-danger" type="submit" id="confirm-delete-btn">Sí, eliminar</button>
             </footer>
         </form>
     </dialog>
