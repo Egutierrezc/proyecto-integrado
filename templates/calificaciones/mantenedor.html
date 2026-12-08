@@ -50,6 +50,17 @@
                     <span class="prototype-tag">CRUD Activo</span>
                 </header>
 
+{% if messages %}
+                <div class="messages-stack" role="status" aria-live="polite" style="display: grid; gap: 8px; margin-bottom: 16px;">
+                    {% for message in messages %}
+                    <div class="panel msg-banner {% if 'error' in message.tags %}msg-error{% else %}msg-ok{% endif %}"
+                         style="padding: 12px 16px; border-left: 4px solid currentColor;">
+                        {{ message }}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
                 <section class="panel filters-panel" aria-labelledby="filters-title">
                     <div class="section-title">
                         <div>
@@ -160,8 +171,8 @@
                             <button class="button button-secondary" type="button" data-action="edit" disabled>Modificar</button>
                             <button class="button button-secondary" type="button" data-action="delete" disabled>Eliminar</button>
                             <button class="button button-secondary" type="button" data-action="copy" disabled>Copiar</button>
-                            <button class="button button-secondary" type="button" disabled>Carga x factor</button>
-                            <button class="button button-secondary" type="button" disabled>Carga x monto</button>
+                            <button class="button button-secondary" type="button" data-open-csv="CSV_FACTORES">Carga x factor</button>
+                            <button class="button button-secondary" type="button" data-open-csv="CSV_MONTOS">Carga x monto</button>
                         </div>
                         <span class="prototype-note" id="selection-status">Selecciona una fila para habilitar Modificar, Eliminar o Copiar</span>
                     </footer>
@@ -304,6 +315,41 @@
         </form>
     </dialog>
 
+    <dialog class="modal" id="csv-dialog" aria-labelledby="csv-title">
+        <form class="modal-form" id="csv-form" method="post" action="{% url 'cargar_csv' %}" enctype="multipart/form-data">
+            {% csrf_token %}
+            <header class="modal-header">
+                <div>
+                    <p class="eyebrow">CARGA MASIVA</p>
+                    <h2 id="csv-title">Importar archivo CSV</h2>
+                    <p id="csv-subtitle">Sube un archivo UTF-8 separado por punto y coma (;) o coma (,).</p>
+                </div>
+                <button class="icon-button" type="button" data-close-csv aria-label="Cerrar">×</button>
+            </header>
+            <div class="basic-fields" style="grid-template-columns: 1fr;">
+                <label>
+                    Modalidad de carga
+                    <select name="tipo_carga" id="csv-tipo-carga" required>
+                        <option value="CSV_MONTOS">Carga x monto (DJ 1948 · Calcula factores 8–33)</option>
+                        <option value="CSV_FACTORES">Carga x factor (Factores directos 8–37)</option>
+                    </select>
+                </label>
+                <label>
+                    Archivo CSV (.csv)
+                    <input type="file" name="archivo_csv" id="csv-file-input" accept=".csv,text/csv" required>
+                </label>
+                <p class="mapping-note" id="csv-format-hint" style="margin: 0;">
+                    Columnas obligatorias: <code>mercado;instrumento;ejercicio;fecha_pago;secuencia_evento;numero_dividendo;tipo_sociedad</code>
+                    + <code>monto_8</code> … <code>monto_33</code> (con <code>secuencia_evento &gt; 10000</code>).
+                </p>
+            </div>
+            <footer class="modal-actions">
+                <button class="button button-secondary" type="button" data-close-csv>Cancelar</button>
+                <button class="button button-primary" type="submit" id="csv-submit-btn">Procesar archivo</button>
+            </footer>
+        </form>
+    </dialog>
+
     <dialog class="modal" id="delete-dialog" aria-labelledby="delete-title">
         <form class="modal-form" id="delete-form">
             {% csrf_token %}
@@ -327,6 +373,48 @@
         </form>
     </dialog>
 
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            const csvDialog = document.getElementById("csv-dialog");
+            const csvSelect = document.getElementById("csv-tipo-carga");
+            const csvTitle = document.getElementById("csv-title");
+            const csvHint = document.getElementById("csv-format-hint");
+            const csvForm = document.getElementById("csv-form");
+            const csvSubmitBtn = document.getElementById("csv-submit-btn");
+
+            const updateCsvHint = (mode) => {
+                if (mode === "CSV_FACTORES") {
+                    csvTitle.textContent = "Carga masiva por factores";
+                    csvHint.innerHTML =
+                        "Columnas obligatorias: <code>mercado;instrumento;ejercicio;fecha_pago;secuencia_evento;numero_dividendo;tipo_sociedad</code> + <code>factor_8</code> … <code>factor_37</code> (valores entre 0 y 1).";
+                } else {
+                    csvTitle.textContent = "Carga masiva por montos (DJ 1948)";
+                    csvHint.innerHTML =
+                        "Columnas obligatorias: <code>mercado;instrumento;ejercicio;fecha_pago;secuencia_evento;numero_dividendo;tipo_sociedad</code> + <code>monto_8</code> … <code>monto_33</code> (suma de factores 8–19 = 1).";
+                }
+            };
+
+            document.querySelectorAll("[data-open-csv]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    const mode = btn.getAttribute("data-open-csv");
+                    csvSelect.value = mode;
+                    updateCsvHint(mode);
+                    csvDialog.showModal();
+                });
+            });
+
+            csvSelect.addEventListener("change", (e) => updateCsvHint(e.target.value));
+
+            document.querySelectorAll("[data-close-csv]").forEach((btn) => {
+                btn.addEventListener("click", () => csvDialog.close());
+            });
+
+            csvForm.addEventListener("submit", () => {
+                csvSubmitBtn.disabled = true;
+                csvSubmitBtn.textContent = "Procesando...";
+            });
+        });
+    </script>
     <script src="{% static 'calificaciones/mantenedor.js' %}" defer></script>
     <script src="{% static 'accounts/logout.js' %}" defer></script>
 </body>

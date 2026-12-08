@@ -1,16 +1,19 @@
 from decimal import Decimal
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.http import HttpResponseBadRequest, JsonResponse, QueryDict
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .calculos import CSV_FACTOR_NUMBERS, FACTOR_LABELS, calculate_factors
 from .forms import AmountCalculationForm, QualificationEntryForm
-from .models import Calificacion, LogAuditoria, Mercado, Usuario
+from .models import Calificacion, CargaArchivo, LogAuditoria, Mercado, Usuario
 from .services import (
     obtener_o_crear_corredor_usuario,
+    procesar_carga_csv,
     registrar_auditoria_calificacion,
     resolver_instrumento,
 )
@@ -413,3 +416,26 @@ def eliminar_calificacion(request, pk):
         )
 
     return JsonResponse({'message': 'La calificación fue eliminada correctamente.'})
+
+
+@login_required
+@require_POST
+def cargar_csv(request):
+    archivo = request.FILES.get('archivo_csv')
+    tipo_carga = request.POST.get('tipo_carga', CargaArchivo.TipoCarga.CSV_MONTOS)
+
+    if not archivo:
+        messages.error(request, 'Debes seleccionar un archivo .csv antes de procesar.')
+        return redirect('calificaciones')
+
+    try:
+        carga = procesar_carga_csv(archivo, request.user, tipo_carga=tipo_carga)
+        messages.success(
+            request,
+            f'Carga #{carga.id_carga} completada: {carga.registros_insertados} insertados, '
+            f'{carga.registros_actualizados} actualizados, {carga.fallidos} con error.',
+        )
+    except ValidationError as exc:
+        messages.error(request, '; '.join(exc.messages))
+
+    return redirect('calificaciones')
