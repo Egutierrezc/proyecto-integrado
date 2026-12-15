@@ -8,6 +8,7 @@ from django.http import HttpResponseBadRequest, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from accounts.jwt_auth import jwt_or_session_required
 from .calculos import CSV_FACTOR_NUMBERS, FACTOR_LABELS, calculate_factors
 from .forms import AmountCalculationForm, QualificationEntryForm
 from .models import Calificacion, CargaArchivo, LogAuditoria, Mercado, Usuario
@@ -165,7 +166,7 @@ def mantenedor(request):
     )
 
 
-@login_required
+@jwt_or_session_required
 @require_GET
 def detalle_calificacion(request, pk):
     calificacion = get_object_or_404(
@@ -210,7 +211,7 @@ def detalle_calificacion(request, pk):
     )
 
 
-@login_required
+@jwt_or_session_required
 @require_POST
 def calcular_factores(request):
     form = AmountCalculationForm(request.POST)
@@ -268,7 +269,7 @@ def _extraer_campos_formulario(values, perfil, corredor):
     }
 
 
-@login_required
+@jwt_or_session_required
 @require_POST
 def ingresar_calificacion(request):
     form = QualificationEntryForm(request.POST)
@@ -315,7 +316,7 @@ def ingresar_calificacion(request):
     )
 
 
-@login_required
+@jwt_or_session_required
 @require_http_methods(['PUT'])
 def modificar_calificacion(request, pk):
     calificacion = get_object_or_404(
@@ -380,7 +381,7 @@ def modificar_calificacion(request, pk):
     return JsonResponse({'id': calificacion.pk, 'message': mensaje}, status=200)
 
 
-@login_required
+@jwt_or_session_required
 @require_http_methods(['DELETE'])
 def eliminar_calificacion(request, pk):
     calificacion = get_object_or_404(
@@ -418,7 +419,7 @@ def eliminar_calificacion(request, pk):
     return JsonResponse({'message': 'La calificación fue eliminada correctamente.'})
 
 
-@login_required
+@jwt_or_session_required
 @require_POST
 def cargar_csv(request):
     archivo = request.FILES.get('archivo_csv')
