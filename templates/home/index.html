@@ -100,12 +100,6 @@
             </main>
         </div>
     </div>
-    {{ api_token|json_script:"api-token" }}
-    <script>
-        const apiToken = JSON.parse(document.getElementById('api-token').textContent);
-        localStorage.setItem('authToken', apiToken);
-        sessionStorage.setItem('authToken', apiToken);
-    </script>
     <script src="{% static 'accounts/logout.js' %}" defer></script>
 </body>
 </html>

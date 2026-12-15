@@ -64,12 +64,14 @@ en `3.TIpos de datos` no queda vinculada de forma inequívoca a estas columnas;
 por tanto, no se calcula automáticamente hasta confirmar su correspondencia.
 Los montos sin homologación aplicable deben mantenerse en ingreso manual.
 
-La llave de unicidad técnica en base de datos está compuesta por corredor, mercado,
-ejercicio, instrumento, fecha de pago, secuencia del evento, número de dividendo
-y tipo de sociedad. Los datos del corredor son locales y prevalecen visualmente
-sobre los de Bolsa cuando coinciden, sin modificar el registro global. Los
-modelos de auditoría conservan la identidad registrada, el actor, el origen, el
-método de ingreso y los valores anteriores y nuevos.
+El Excel exige una llave para identificar y actualizar calificaciones, pero no
+especifica sus componentes. La implementación actual usa provisionalmente
+corredor, mercado, ejercicio, instrumento, fecha de pago, secuencia del evento,
+número de dividendo y tipo de sociedad como llave técnica; esta composición no
+está confirmada por la fuente. Las calificaciones del corredor son locales y
+prevalecen sobre las de Bolsa sin modificar el registro global. La auditoría
+conserva la identidad registrada, el actor, el origen, el método de ingreso y
+los valores anteriores y nuevos.
 
 ## Endpoints del mantenedor
 
@@ -81,13 +83,20 @@ método de ingreso y los valores anteriores y nuevos.
 | `PUT` | `/calificaciones/<id>/modificar/` | Actualiza un registro local o crea copia local sobre Bolsa |
 | `DELETE` | `/calificaciones/<id>/eliminar/` | Marca como eliminada (`eliminado = True`) una calificación local |
 
-## API de token
+## Autenticación JWT y sesiones
 
-- `POST /api/token/login/`: recibe `username` (nombre de usuario o correo) y `password`; devuelve un token.
-- `GET /api/token/me/`: muestra el usuario autenticado.
-- `POST /api/token/logout/`: invalida el token.
+- `POST /api/jwt/login/`: recibe `username` (nombre de usuario o correo) y `password`; devuelve un access token y crea un refresh token en cookie HttpOnly.
+- `POST /api/jwt/refresh/`: rota el refresh token y devuelve un nuevo access token.
+- `GET /api/jwt/me/`: devuelve el usuario y la sesión autenticados.
+- `POST /api/jwt/logout/`: revoca la sesión y elimina sus cookies.
 
-Envía el token en el encabezado `Authorization: Token <token>`. El login web también lo guarda en `localStorage` y `sessionStorage` como `authToken`; al cerrar sesión se elimina de ambos y de la base de datos. Django guarda las contraseñas con hash. Usa HTTPS en producción.
+El access token dura **15 minutos** y se envía como `Authorization: Bearer <access-token>` para clientes API. El navegador lo conserva en una cookie HttpOnly y el cliente de calificaciones renueva el token al recibir un 401. El refresh token se guarda en una cookie persistente HttpOnly por **7 días**, se rota al renovar y el token anterior queda en la lista de bloqueo. Las cookies usan `SameSite=Lax` y `Secure` en producción.
+
+Cada par de tokens se asocia a una fila `JWTSession`, con usuario, identificador de sesión, JTI del refresh token, vencimiento, fecha de revocación y datos básicos de la conexión. Los endpoints CRUD aceptan JWT Bearer o la sesión Django del navegador. La sesión web también persiste por 7 días; cerrar sesión revoca la sesión JWT correspondiente.
+
+Para consumir la API: autentícate con `POST /api/jwt/login/`, toma `access` de la respuesta y envíalo como `Authorization: Bearer <access>` a `/api/jwt/me/` o a los endpoints CRUD. El navegador conserva el refresh token en cookie HttpOnly y lo presenta en `POST /api/jwt/refresh/`; las solicitudes mutables desde navegador deben incluir el encabezado `X-CSRFToken`.
+
+Los endpoints anteriores `/api/token/*` permanecen disponibles por compatibilidad con clientes existentes; para nuevas integraciones usa `/api/jwt/*`. Django guarda las contraseñas con hash. Usa HTTPS en producción.
 
 ## Correo y producción
 

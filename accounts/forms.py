@@ -30,16 +30,44 @@ class EmailAuthenticationForm(AuthenticationForm):
 
 
 class SignUpForm(UserCreationForm):
+    username = forms.CharField(
+        min_length=3,
+        max_length=20,
+        label='Nombre de usuario',
+        help_text='Usa solo letras, sin espacios, números ni símbolos.',
+        error_messages={
+            'min_length': 'El nombre de usuario debe tener al menos 3 caracteres.',
+            'max_length': 'El nombre de usuario no puede superar los 20 caracteres.',
+        },
+        widget=forms.TextInput(
+            attrs={
+                'placeholder': 'Tu nombre de usuario',
+                'autocomplete': 'username',
+                'minlength': '3',
+                'maxlength': '20',
+            }
+        ),
+    )
     email = forms.EmailField(
         max_length=254,
         label='Correo electrónico',
-        widget=forms.EmailInput(attrs={'placeholder': 'tu@empresa.com', 'autocomplete': 'email'})
+        widget=forms.EmailInput(attrs={'placeholder': 'tu@empresa.com', 'autocomplete': 'email'}),
     )
 
     class Meta:
         model = User
         fields = ('username', 'email')
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields['username'].widget.attrs.update({'placeholder': 'Tu nombre de usuario', 'autocomplete': 'username'})
+    def clean_username(self):
+        username = super().clean_username()
+        if not username.isalpha():
+            raise forms.ValidationError(
+                'El nombre de usuario solo puede contener letras, sin espacios, números ni símbolos.'
+            )
+        return username
+
+    def clean_email(self):
+        email = self.cleaned_data['email'].strip().lower()
+        if User.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError('Ya existe una cuenta registrada con este correo.')
+        return email

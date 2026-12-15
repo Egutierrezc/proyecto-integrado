@@ -1,16 +1,20 @@
 from decimal import Decimal
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.http import HttpResponseBadRequest, JsonResponse, QueryDict
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from accounts.jwt_auth import jwt_or_session_required
 from .calculos import CSV_FACTOR_NUMBERS, FACTOR_LABELS, calculate_factors
 from .forms import AmountCalculationForm, QualificationEntryForm
-from .models import Calificacion, LogAuditoria, Mercado, Usuario
+from .models import Calificacion, CargaArchivo, LogAuditoria, Mercado, Usuario
 from .services import (
     obtener_o_crear_corredor_usuario,
+    procesar_carga_csv,
     registrar_auditoria_calificacion,
     resolver_instrumento,
 )
@@ -162,7 +166,7 @@ def mantenedor(request):
     )
 
 
-@login_required
+@jwt_or_session_required
 @require_GET
 def detalle_calificacion(request, pk):
     calificacion = get_object_or_404(
@@ -207,7 +211,7 @@ def detalle_calificacion(request, pk):
     )
 
 
-@login_required
+@jwt_or_session_required
 @require_POST
 def calcular_factores(request):
     form = AmountCalculationForm(request.POST)
@@ -265,7 +269,7 @@ def _extraer_campos_formulario(values, perfil, corredor):
     }
 
 
-@login_required
+@jwt_or_session_required
 @require_POST
 def ingresar_calificacion(request):
     form = QualificationEntryForm(request.POST)
@@ -312,7 +316,7 @@ def ingresar_calificacion(request):
     )
 
 
-@login_required
+@jwt_or_session_required
 @require_http_methods(['PUT'])
 def modificar_calificacion(request, pk):
     calificacion = get_object_or_404(
@@ -377,7 +381,7 @@ def modificar_calificacion(request, pk):
     return JsonResponse({'id': calificacion.pk, 'message': mensaje}, status=200)
 
 
-@login_required
+@jwt_or_session_required
 @require_http_methods(['DELETE'])
 def eliminar_calificacion(request, pk):
     calificacion = get_object_or_404(
@@ -413,3 +417,26 @@ def eliminar_calificacion(request, pk):
         )
 
     return JsonResponse({'message': 'La calificación fue eliminada correctamente.'})
+
+
+@jwt_or_session_required
+@require_POST
+def cargar_csv(request):
+    archivo = request.FILES.get('archivo_csv')
+    tipo_carga = request.POST.get('tipo_carga', CargaArchivo.TipoCarga.CSV_MONTOS)
+
+    if not archivo:
+        messages.error(request, 'Debes seleccionar un archivo .csv antes de procesar.')
+        return redirect('calificaciones')
+
+    try:
+        carga = procesar_carga_csv(archivo, request.user, tipo_carga=tipo_carga)
+        messages.success(
+            request,
+            f'Carga #{carga.id_carga} completada: {carga.registros_insertados} insertados, '
+            f'{carga.registros_actualizados} actualizados, {carga.fallidos} con error.',
+        )
+    except ValidationError as exc:
+        messages.error(request, '; '.join(exc.messages))
+
+    return redirect('calificaciones')

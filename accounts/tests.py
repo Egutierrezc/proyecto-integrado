@@ -1,9 +1,16 @@
+from datetime import timedelta
+
 from django.contrib.auth.models import User
 from django.core import mail
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 
+from .forms import SignUpForm
+from .models import JWTSession
 
 class AuthenticationFlowTests(TestCase):
     def test_login_page_has_branded_form(self):
@@ -55,7 +62,7 @@ class AuthenticationFlowTests(TestCase):
         response = self.client.post(
             '/registro/',
             {
-                'username': 'nueva-persona',
+                'username': 'nuevapersona',
                 'email': 'nueva@empresa.com',
                 'password1': 'UnaClaveLarga!2026',
                 'password2': 'UnaClaveLarga!2026',
@@ -63,32 +70,108 @@ class AuthenticationFlowTests(TestCase):
         )
 
         self.assertRedirects(response, '/home/')
-        self.assertContains(self.client.get('/home/'), 'Hola, nueva-persona')
+        self.assertContains(self.client.get('/home/'), 'Hola, nuevapersona')
+        self.assertTrue(
+            JWTSession.objects.filter(user__username='nuevapersona').exists()
+        )
 
-    def test_web_login_stores_api_token_in_browser_storage_and_logout_revokes_it(self):
+    def test_registration_rejects_username_over_twenty_characters(self):
+        response = self.client.post(
+            '/registro/',
+            {
+                'username': 'abcdefghijklmnopqrstu',
+                'email': 'nueva@empresa.com',
+                'password1': 'UnaClaveLarga!2026',
+                'password2': 'UnaClaveLarga!2026',
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('username', response.context['form'].errors)
+        self.assertFalse(User.objects.filter(email='nueva@empresa.com').exists())
+
+    def test_registration_accepts_username_of_twenty_characters(self):
+        form = SignUpForm(
+            data={
+                'username': 'usuarioejemploabcdef',
+                'email': 'veinte@empresa.com',
+                'password1': 'UnaClaveLarga!2026',
+                'password2': 'UnaClaveLarga!2026',
+            }
+        )
+
+        self.assertEqual(len(form.data['username']), 20)
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_registration_rejects_numbers_spaces_and_symbols_in_username(self):
+        for username in ('usuario123', 'usuario_nombre', 'usuario-nombre', 'usuario nombre'):
+            with self.subTest(username=username):
+                form = SignUpForm(
+                    data={
+                        'username': username,
+                        'email': 'nuevo@empresa.com',
+                        'password1': 'UnaClaveLarga!2026',
+                        'password2': 'UnaClaveLarga!2026',
+                    }
+                )
+
+                self.assertFalse(form.is_valid())
+                self.assertIn('username', form.errors)
+
+    def test_registration_rejects_duplicate_email_ignoring_case(self):
+        User.objects.create_user(
+            username='usuarioexistente',
+            email='registrado@empresa.com',
+            password='UnaClaveLarga!2026',
+        )
+        form = SignUpForm(
+            data={
+                'username': 'usuarionuevo',
+                'email': 'REGISTRADO@EMPRESA.COM',
+                'password1': 'UnaClaveLarga!2026',
+                'password2': 'UnaClaveLarga!2026',
+            }
+        )
+
+        self.assertFalse(form.is_valid())
+        self.assertIn('email', form.errors)
+
+    def test_web_login_sets_persistent_jwt_cookies_and_logout_revokes_session(self):
         user = User.objects.create_user(
             username='token-persona',
             email='token-persona@empresa.com',
             password='UnaClaveLarga!2026',
         )
 
-        self.client.post(
+        login_response = self.client.post(
             '/',
             {'username': 'TOKEN-PERSONA@EMPRESA.COM', 'password': 'UnaClaveLarga!2026'},
         )
         response = self.client.get('/home/')
 
         self.assertEqual(response.status_code, 200)
-        token = Token.objects.get(user=user)
-        self.assertContains(response, token.key)
-        self.assertContains(response, "localStorage.setItem('authToken', apiToken)")
-        self.assertContains(response, "sessionStorage.setItem('authToken', apiToken)")
         self.assertContains(response, 'accounts/logout.js')
+        session = JWTSession.objects.get(user=user)
+        self.assertGreater(session.expires_at, timezone.now())
+        self.assertTrue(session.django_session_key)
+        self.assertEqual(
+            login_response.cookies['tribu_refresh']['max-age'],
+            7 * 24 * 60 * 60,
+        )
+        self.assertEqual(
+            login_response.cookies['sessionid']['max-age'],
+            7 * 24 * 60 * 60,
+        )
+        self.assertTrue(login_response.cookies['tribu_refresh']['httponly'])
+        self.assertTrue(login_response.cookies['tribu_access']['httponly'])
 
         response = self.client.post('/cerrar-sesion/')
 
         self.assertRedirects(response, '/')
         self.assertFalse(Token.objects.filter(user=user).exists())
+        session.refresh_from_db()
+        self.assertIsNotNone(session.revoked_at)
+        self.assertEqual(response.cookies['tribu_refresh']['max-age'], 0)
 
     def test_login_rejects_email_over_fifty_and_password_over_twenty_characters(self):
         response = self.client.post(
@@ -213,3 +296,162 @@ class TokenAuthenticationApiTests(APITestCase):
         response = self.client.get('/api/token/me/')
 
         self.assertEqual(response.status_code, 401)
+
+
+class JWTAuthenticationApiTests(APITestCase):
+    def setUp(self):
+        self.username = 'jwt-persona'
+        self.password = 'UnaClaveLarga!2026'
+        self.user = User.objects.create_user(
+            username=self.username,
+            email='jwt-persona@empresa.com',
+            password=self.password,
+        )
+
+    def login(self):
+        return self.client.post(
+            '/api/jwt/login/',
+            {'username': self.username, 'password': self.password},
+            format='json',
+        )
+
+    def test_login_returns_access_and_sets_persistent_refresh_cookie(self):
+        response = self.login()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('access', response.data)
+        self.assertEqual(response.data['token_type'], 'Bearer')
+        self.assertEqual(response.data['expires_in'], 15 * 60)
+        self.assertTrue(response.cookies['tribu_refresh']['httponly'])
+        self.assertEqual(
+            response.cookies['tribu_refresh']['max-age'],
+            7 * 24 * 60 * 60,
+        )
+        session = JWTSession.objects.get(user=self.user)
+        self.assertEqual(response.data['session_id'], str(session.pk))
+
+    def test_identity_requires_valid_unexpired_access_token_and_session(self):
+        missing = self.client.get('/api/jwt/me/')
+        self.assertEqual(missing.status_code, 401)
+
+        login_response = self.login()
+        access = login_response.data['access']
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {access}')
+        self.assertEqual(self.client.get('/api/jwt/me/').status_code, 200)
+
+        expired = RefreshToken.for_user(self.user).access_token
+        expired['sid'] = str(JWTSession.objects.get(user=self.user).pk)
+        expired.set_exp(from_time=timezone.now() - timedelta(minutes=16))
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {expired}')
+        self.assertEqual(self.client.get('/api/jwt/me/').status_code, 401)
+
+    def test_refresh_rotates_refresh_token_and_revoked_token_cannot_authenticate(self):
+        login_response = self.login()
+        original_refresh = login_response.cookies['tribu_refresh'].value
+        session = JWTSession.objects.get(user=self.user)
+
+        refresh_response = self.client.post('/api/jwt/refresh/', format='json')
+
+        self.assertEqual(refresh_response.status_code, 200)
+        self.assertIn('access', refresh_response.data)
+        rotated_refresh = refresh_response.cookies['tribu_refresh'].value
+        self.assertNotEqual(rotated_refresh, original_refresh)
+        session.refresh_from_db()
+        self.assertNotEqual(
+            session.refresh_jti,
+            RefreshToken(original_refresh, verify=False)['jti'],
+        )
+
+        with self.assertRaises(TokenError):
+            RefreshToken(original_refresh)
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {refresh_response.data['access']}"
+        )
+        self.assertEqual(self.client.get('/api/jwt/me/').status_code, 200)
+
+    def test_cookie_refresh_requires_csrf_protection(self):
+        client = APITestCase.client_class(enforce_csrf_checks=True)
+        client.get('/')
+        login_response = client.post(
+            '/api/jwt/login/',
+            {'username': self.username, 'password': self.password},
+            format='json',
+        )
+        self.assertEqual(login_response.status_code, 200)
+
+        rejected = client.post('/api/jwt/refresh/', format='json')
+        self.assertEqual(rejected.status_code, 403)
+
+        csrf_token = client.cookies['csrftoken'].value
+        accepted = client.post(
+            '/api/jwt/refresh/',
+            format='json',
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+        self.assertEqual(accepted.status_code, 200)
+
+    def test_logout_revokes_session_and_invalidates_access_token(self):
+        login_response = self.login()
+        access = login_response.data['access']
+        session = JWTSession.objects.get(user=self.user)
+        self.client.cookies.clear()
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {access}')
+
+        response = self.client.post('/api/jwt/logout/', format='json')
+
+        self.assertEqual(response.status_code, 200)
+        session.refresh_from_db()
+        self.assertIsNotNone(session.revoked_at)
+        self.assertEqual(self.client.get('/api/jwt/me/').status_code, 401)
+
+    def test_invalid_credentials_and_invalid_refresh_return_unauthorized(self):
+        response = self.client.post(
+            '/api/jwt/login/',
+            {'username': self.username, 'password': 'incorrecta'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 401)
+
+        response = self.client.post('/api/jwt/refresh/', format='json')
+        self.assertEqual(response.status_code, 401)
+
+        login_response = self.login()
+        expired_refresh = RefreshToken(
+            login_response.cookies['tribu_refresh'].value,
+            verify=False,
+        )
+        expired_refresh.set_exp(
+            from_time=timezone.now() - timedelta(days=8)
+        )
+        self.client.cookies['tribu_refresh'] = str(expired_refresh)
+        response = self.client.post('/api/jwt/refresh/', format='json')
+        self.assertEqual(response.status_code, 401)
+
+        response = self.client.post(
+            '/api/jwt/refresh/',
+            {'refresh': 'invalid-token'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_jwt_access_token_authorizes_protected_calculation_endpoint(self):
+        amounts = {
+            f'amount_{number}': '0'
+            for number in range(8, 34)
+        }
+        amounts['amount_8'] = '1'
+        unauthenticated = self.client.post(
+            '/calificaciones/calcular/',
+            amounts,
+        )
+        self.assertEqual(unauthenticated.status_code, 401)
+
+        login_response = self.login()
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {login_response.data['access']}"
+        )
+        response = self.client.post('/calificaciones/calcular/', amounts)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['factors']['8'], '1.00000000')

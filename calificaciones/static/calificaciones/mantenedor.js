@@ -186,7 +186,7 @@ document.addEventListener('DOMContentLoaded', () => {
         resetEntry();
         currentFormMode = mode;
         try {
-            const response = await fetch(selectedRow.dataset.detailUrl);
+            const response = await window.fetchWithJWT(selectedRow.dataset.detailUrl);
             if (!response.ok) {
                 alert('No se pudo obtener el detalle de la calificación.');
                 return;
@@ -236,7 +236,7 @@ document.addEventListener('DOMContentLoaded', () => {
         confirmBtn.disabled = true;
         deleteStatus.textContent = 'Eliminando registro…';
         try {
-            const response = await fetch(selectedRow.dataset.deleteUrl, {
+            const response = await window.fetchWithJWT(selectedRow.dataset.deleteUrl, {
                 method: 'DELETE',
                 headers: {
                     'X-CSRFToken': getCsrfToken(),
@@ -384,7 +384,7 @@ document.addEventListener('DOMContentLoaded', () => {
             entryStatus.textContent = 'Calculando factores…';
             button.disabled = true;
             try {
-                const response = await fetch(qualificationForm.dataset.calculateUrl, {
+                const response = await window.fetchWithJWT(qualificationForm.dataset.calculateUrl, {
                     method: 'POST',
                     body: new FormData(qualificationForm),
                     headers: {
@@ -440,7 +440,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const formData = new FormData(qualificationForm);
 
         try {
-            const response = await fetch(qualificationForm.action, {
+            const response = await window.fetchWithJWT(qualificationForm.action, {
                 method: isEdit ? 'PUT' : 'POST',
                 body: isEdit ? new URLSearchParams(formData) : formData,
                 headers: {
