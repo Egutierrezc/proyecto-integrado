@@ -1,0 +1,659 @@
+{
+  "info": {
+    "_postman_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "name": "Tribu - Calificaciones Tributarias (API & CRUD)",
+    "description": "Colección oficial para probar autenticación JWT y los endpoints del mantenedor de calificaciones tributarias de Tribu.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000",
+      "type": "string"
+    },
+    {
+      "key": "access_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "calificacion_id",
+      "value": "1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Autenticación (JWT)",
+      "item": [
+        {
+          "name": "0.1 Login JWT (Obtener Access Token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.collectionVariables.set('access_token', data.access);",
+                  "    console.log('Access token guardado en variable de colección.');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"username\": \"tu_usuario_o_correo@empresa.com\",\n    \"password\": \"TuPassword\"\n}"
+            },
+            "url": "{{base_url}}/api/jwt/login/"
+          }
+        },
+        {
+          "name": "0.2 Verificar Identidad JWT (/api/jwt/me/)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/jwt/me/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Calificaciones Tributarias",
+      "item": [
+        {
+          "name": "1. Calcular Factores (Montos 8-33)",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "amount_8",
+                  "value": "700000"
+                },
+                {
+                  "key": "amount_9",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_10",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_11",
+                  "value": "200000"
+                },
+                {
+                  "key": "amount_12",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_13",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_14",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_15",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_16",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_17",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_18",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_19",
+                  "value": "100000"
+                },
+                {
+                  "key": "amount_20",
+                  "value": "185000"
+                },
+                {
+                  "key": "amount_21",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_22",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_23",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_24",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_25",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_26",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_27",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_28",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_29",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_30",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_31",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_32",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_33",
+                  "value": "0"
+                }
+              ]
+            },
+            "url": "{{base_url}}/calificaciones/calcular/"
+          }
+        },
+        {
+          "name": "2. Ingresar Calificación (Modo Montos)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json();",
+                  "    pm.collectionVariables.set('calificacion_id', data.id);",
+                  "    console.log('Calificación creada con ID:', data.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "market",
+                  "value": "ACN"
+                },
+                {
+                  "key": "instrument",
+                  "value": "COPEC"
+                },
+                {
+                  "key": "description",
+                  "value": "Dividendo prueba Postman"
+                },
+                {
+                  "key": "payment_date",
+                  "value": "2026-04-20"
+                },
+                {
+                  "key": "event_sequence",
+                  "value": "10500"
+                },
+                {
+                  "key": "tipo_sociedad",
+                  "value": "A"
+                },
+                {
+                  "key": "dividend_number",
+                  "value": "10"
+                },
+                {
+                  "key": "historical_value",
+                  "value": "1000000"
+                },
+                {
+                  "key": "exercise",
+                  "value": "2026"
+                },
+                {
+                  "key": "update_factor",
+                  "value": "1.0125"
+                },
+                {
+                  "key": "entry_mode",
+                  "value": "amounts"
+                },
+                {
+                  "key": "calculation_confirmed",
+                  "value": "true"
+                },
+                {
+                  "key": "amount_8",
+                  "value": "700000"
+                },
+                {
+                  "key": "amount_9",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_10",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_11",
+                  "value": "200000"
+                },
+                {
+                  "key": "amount_12",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_13",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_14",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_15",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_16",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_17",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_18",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_19",
+                  "value": "100000"
+                },
+                {
+                  "key": "amount_20",
+                  "value": "185000"
+                },
+                {
+                  "key": "amount_21",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_22",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_23",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_24",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_25",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_26",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_27",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_28",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_29",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_30",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_31",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_32",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_33",
+                  "value": "0"
+                }
+              ]
+            },
+            "url": "{{base_url}}/calificaciones/ingresar/"
+          }
+        },
+        {
+          "name": "3. Ingresar Calificación (Modo Factores Directos)",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "market",
+                  "value": "ACN"
+                },
+                {
+                  "key": "instrument",
+                  "value": "BSANTANDER"
+                },
+                {
+                  "key": "description",
+                  "value": "Ingreso manual factores Postman"
+                },
+                {
+                  "key": "payment_date",
+                  "value": "2026-04-22"
+                },
+                {
+                  "key": "event_sequence",
+                  "value": "10501"
+                },
+                {
+                  "key": "tipo_sociedad",
+                  "value": "A"
+                },
+                {
+                  "key": "dividend_number",
+                  "value": "11"
+                },
+                {
+                  "key": "historical_value",
+                  "value": "2500000"
+                },
+                {
+                  "key": "exercise",
+                  "value": "2026"
+                },
+                {
+                  "key": "update_factor",
+                  "value": "1.0110"
+                },
+                {
+                  "key": "entry_mode",
+                  "value": "factors"
+                },
+                {
+                  "key": "factor_8",
+                  "value": "0.75000000"
+                },
+                {
+                  "key": "factor_11",
+                  "value": "0.25000000"
+                },
+                {
+                  "key": "factor_35",
+                  "value": "0.12000000"
+                },
+                {
+                  "key": "factor_19B",
+                  "value": "0.05000000"
+                }
+              ]
+            },
+            "url": "{{base_url}}/calificaciones/ingresar/"
+          }
+        },
+        {
+          "name": "4. Detalle Calificación",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/calificaciones/{{calificacion_id}}/detalle/"
+          }
+        },
+        {
+          "name": "5. Modificar Calificación",
+          "request": {
+            "method": "PUT",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "market",
+                  "value": "ACN"
+                },
+                {
+                  "key": "instrument",
+                  "value": "COPEC"
+                },
+                {
+                  "key": "description",
+                  "value": "Dividendo Editado desde Postman"
+                },
+                {
+                  "key": "payment_date",
+                  "value": "2026-04-20"
+                },
+                {
+                  "key": "event_sequence",
+                  "value": "10500"
+                },
+                {
+                  "key": "tipo_sociedad",
+                  "value": "A"
+                },
+                {
+                  "key": "dividend_number",
+                  "value": "10"
+                },
+                {
+                  "key": "historical_value",
+                  "value": "1000000"
+                },
+                {
+                  "key": "exercise",
+                  "value": "2026"
+                },
+                {
+                  "key": "update_factor",
+                  "value": "1.0125"
+                },
+                {
+                  "key": "entry_mode",
+                  "value": "amounts"
+                },
+                {
+                  "key": "calculation_confirmed",
+                  "value": "true"
+                },
+                {
+                  "key": "amount_8",
+                  "value": "700000"
+                },
+                {
+                  "key": "amount_9",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_10",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_11",
+                  "value": "200000"
+                },
+                {
+                  "key": "amount_12",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_13",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_14",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_15",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_16",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_17",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_18",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_19",
+                  "value": "100000"
+                },
+                {
+                  "key": "amount_20",
+                  "value": "185000"
+                },
+                {
+                  "key": "amount_21",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_22",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_23",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_24",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_25",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_26",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_27",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_28",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_29",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_30",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_31",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_32",
+                  "value": "0"
+                },
+                {
+                  "key": "amount_33",
+                  "value": "0"
+                }
+              ]
+            },
+            "url": "{{base_url}}/calificaciones/{{calificacion_id}}/modificar/"
+          }
+        },
+        {
+          "name": "6. Carga Masiva CSV",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "tipo_carga",
+                  "value": "CSV_MONTOS",
+                  "type": "text"
+                },
+                {
+                  "key": "archivo_csv",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            },
+            "url": "{{base_url}}/calificaciones/cargar-csv/"
+          }
+        },
+        {
+          "name": "7. Eliminar Calificación",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/calificaciones/{{calificacion_id}}/eliminar/"
+          }
+        }
+      ]
+    }
+  ]
+}

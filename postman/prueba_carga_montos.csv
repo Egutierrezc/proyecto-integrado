@@ -1,0 +1,4 @@
+mercado;instrumento;ejercicio;fecha_pago;secuencia_evento;numero_dividendo;tipo_sociedad;descripcion;acogido_isfut;valor_historico;factor_actualizacion;certificado;monto_8;monto_9;monto_10;monto_11;monto_12;monto_13;monto_14;monto_15;monto_16;monto_17;monto_18;monto_19;monto_20;monto_21;monto_22;monto_23;monto_24;monto_25;monto_26;monto_27;monto_28;monto_29;monto_30;monto_31;monto_32;monto_33
+ACN;COPEC;2026;2026-04-20;10500;10;A;Dividendo prueba montos 1;false;1000000;1.0125;CERT-001;700000;0;0;200000;0;0;0;0;0;0;0;100000;185000;0;0;0;0;0;0;0;0;0;0;0;0;0
+CFI;CFMDIVO;2026;2026-05-15;10501;11;A;Distribución fondo montos 2;true;500000;1.0080;CERT-002;250000;0;0;0;250000;0;0;0;0;0;0;0;0;0;67500;0;0;0;0;0;0;0;0;0;0;0
+ACN;FALABELLA;2026;2026-06-01;10502;12;A;Fila error denominador cero;false;0;1.0000;CERT-ERR;0;0;0;0;0;0;0;0;0;0;0;0;50000;0;0;0;0;0;0;0;0;0;0;0;0;0
