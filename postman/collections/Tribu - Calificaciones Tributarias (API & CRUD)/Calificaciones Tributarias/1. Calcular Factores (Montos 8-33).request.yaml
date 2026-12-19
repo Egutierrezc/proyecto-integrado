@@ -1,0 +1,33 @@
+$kind: http-request
+url: "{{base_url}}/calificaciones/calcular/"
+method: POST
+body:
+  type: urlencoded
+  content:
+    amount_8: "700000"
+    amount_9: "0"
+    amount_10: "0"
+    amount_11: "200000"
+    amount_12: "0"
+    amount_13: "0"
+    amount_14: "0"
+    amount_15: "0"
+    amount_16: "0"
+    amount_17: "0"
+    amount_18: "0"
+    amount_19: "100000"
+    amount_20: "185000"
+    amount_21: "0"
+    amount_22: "0"
+    amount_23: "0"
+    amount_24: "0"
+    amount_25: "0"
+    amount_26: "0"
+    amount_27: "0"
+    amount_28: "0"
+    amount_29: "0"
+    amount_30: "0"
+    amount_31: "0"
+    amount_32: "0"
+    amount_33: "0"
+order: 1000

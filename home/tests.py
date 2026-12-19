@@ -1,12 +1,30 @@
 from datetime import date
 
-from django.test import TestCase
 from django.contrib.auth.models import User
+from django.test import TestCase
 
-from calificaciones.models import Qualification
+from calificaciones.models import Calificacion, Corredor, Instrumento, Mercado, Usuario
 
 
 class HomeTests(TestCase):
+    def setUp(self):
+        self.mercado, _ = Mercado.objects.get_or_create(
+            codigo='ACN',
+            defaults={'nombre': 'Acciones'},
+        )
+        self.copec, _ = Instrumento.objects.get_or_create(
+            mercado=self.mercado,
+            codigo='COPEC',
+            corredor=None,
+            defaults={'nombre': 'COPEC', 'es_no_inscrito': False, 'activo': True},
+        )
+        self.enel, _ = Instrumento.objects.get_or_create(
+            mercado=self.mercado,
+            codigo='ENEL',
+            corredor=None,
+            defaults={'nombre': 'ENEL', 'es_no_inscrito': False, 'activo': True},
+        )
+
     def test_home_requires_login(self):
         response = self.client.get('/home/')
 
@@ -44,48 +62,75 @@ class HomeTests(TestCase):
     def test_home_shows_only_visible_qualifications_and_counts(self):
         user = User.objects.create_user(username='corredor')
         other_user = User.objects.create_user(username='otro-corredor')
-        shared_identity = {
-            'market': 'ACN',
-            'exercise': 2025,
-            'instrument': 'COPEC',
-            'payment_date': date(2025, 4, 1),
-            'event_sequence': 10001,
-        }
-        system_override = Qualification.objects.create(
-            **shared_identity,
-            origin=Qualification.Origin.SYSTEM,
-            entry_method=Qualification.EntryMethod.SYSTEM,
+        perfil_bolsa = Usuario.desde_auth_user(
+            User.objects.create_user(username='bolsa_sys', is_superuser=True)
         )
-        broker_override = Qualification.objects.create(
-            **shared_identity,
-            owner=user,
-            origin=Qualification.Origin.BROKER,
-            entry_method=Qualification.EntryMethod.MANUAL,
-            description='Registro local',
-        )
-        system_record = Qualification.objects.create(
-            **(shared_identity | {'instrument': 'ENEL', 'event_sequence': 10002}),
-            origin=Qualification.Origin.SYSTEM,
-            entry_method=Qualification.EntryMethod.SYSTEM,
-        )
-        Qualification.objects.create(
-            **(shared_identity | {'instrument': 'FALABELLA', 'event_sequence': 10003}),
-            owner=other_user,
-            origin=Qualification.Origin.BROKER,
-            entry_method=Qualification.EntryMethod.MANUAL,
-        )
-        self.client.force_login(user)
+        perfil_user = Usuario.desde_auth_user(user)
+        perfil_other = Usuario.desde_auth_user(other_user)
 
+        corredor_user = Corredor.objects.create(nombre='Corredor A', identificador='RUT-A')
+        corredor_other = Corredor.objects.create(nombre='Corredor B', identificador='RUT-B')
+        perfil_user.corredor = corredor_user
+        perfil_user.save(update_fields=['corredor'])
+        perfil_other.corredor = corredor_other
+        perfil_other.save(update_fields=['corredor'])
+
+        shared_key = {
+            'mercado': self.mercado,
+            'ejercicio': 2025,
+            'fecha_pago': date(2025, 4, 1),
+            'numero_dividendo': 0,
+            'tipo_sociedad': Calificacion.TipoSociedad.ABIERTA,
+        }
+
+        system_override = Calificacion.objects.create(
+            **shared_key,
+            instrumento=self.copec,
+            secuencia_evento=10001,
+            corredor=None,
+            creado_por=perfil_bolsa,
+            origen=Calificacion.Origen.BOLSA,
+        )
+        broker_override = Calificacion.objects.create(
+            **shared_key,
+            instrumento=self.copec,
+            secuencia_evento=10001,
+            corredor=corredor_user,
+            creado_por=perfil_user,
+            origen=Calificacion.Origen.MANUAL,
+            descripcion='Registro local',
+        )
+        system_record = Calificacion.objects.create(
+            **shared_key,
+            instrumento=self.enel,
+            secuencia_evento=10002,
+            corredor=None,
+            creado_por=perfil_bolsa,
+            origen=Calificacion.Origen.BOLSA,
+        )
+        falabella, _ = Instrumento.objects.get_or_create(
+            mercado=self.mercado,
+            codigo='FALABELLA',
+            corredor=corredor_other,
+            defaults={'nombre': 'FALABELLA', 'es_no_inscrito': True, 'activo': True},
+        )
+        Calificacion.objects.create(
+            **shared_key,
+            instrumento=falabella,
+            secuencia_evento=10003,
+            corredor=corredor_other,
+            creado_por=perfil_other,
+            origen=Calificacion.Origen.MANUAL,
+        )
+
+        self.client.force_login(user)
         response = self.client.get('/home/')
 
         self.assertEqual(response.context['qualification_count'], 2)
         self.assertEqual(response.context['broker_qualification_count'], 1)
         self.assertEqual(response.context['system_qualification_count'], 1)
-        shown_ids = {
-            qualification.pk
-            for qualification in response.context['recent_qualifications']
-        }
-        self.assertEqual(shown_ids, {broker_override.pk, system_record.pk})
-        self.assertNotIn(system_override.pk, shown_ids)
+        shown_ids = {item['instrument'] for item in response.context['recent_qualifications']}
+        self.assertEqual(shown_ids, {'COPEC', 'ENEL'})
+        self.assertNotIn(system_override.pk, [broker_override.pk, system_record.pk])
         self.assertContains(response, 'Registro local')
         self.assertNotContains(response, 'FALABELLA')

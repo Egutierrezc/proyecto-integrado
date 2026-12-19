@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{base_url}}/calificaciones/cargar-csv/"
+method: POST
+headers:
+  X-CSRFToken: "{{csrf_token}}"
+body:
+  type: formdata
+  content:
+    - type: text
+      key: tipo_carga
+      value: CSV_MONTOS
+    - type: file
+      key: archivo_csv
+      src:
+        - ""
+settings:
+  followRedirects: true
+order: 6000

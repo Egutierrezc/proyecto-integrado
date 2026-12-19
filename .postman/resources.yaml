@@ -1,0 +1,13 @@
+# Use this workspace to collaborate
+workspace:
+  id: 1633d199-6192-499e-8e61-3ca4d0beb429
+
+cloudResources:
+  collections:
+    ../postman/collections/Tribu - Calificaciones Tributarias (API & CRUD): bbe7d8d7-2b85-4b5a-a076-6df1fdde2fad
+
+# All resources in the `postman/` folder are automatically registered in Local View.
+# Point to additional files outside the `postman/` folder to register them individually. Example:
+#localResources:
+#  collections:
+#    - ../tests/E2E Test Collection/

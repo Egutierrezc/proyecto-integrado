@@ -1,6 +1,6 @@
 # Tribu
 
-Aplicación de gestión tributaria con Django 5.2, MySQL 8.4 y Python 3.12.
+Aplicación de gestión tributaria desarrollada con Django 5.2, MySQL 8.4 y Python 3.12.
 
 ## Requisitos previos (Base de datos)
 
@@ -30,19 +30,15 @@ Abre http://127.0.0.1:8000/.
 ## Funciones
 
 - Registro e inicio de sesión.
-- Panel inicial.
-- Recuperación de contraseña por correo.
+- Panel inicial (`home/`).
+- Recuperación de contraseña por correo (SMTP).
 - Mantenedor CRUD completo de calificaciones tributarias con auditoría (`LogAuditoria`).
-- API de autenticación con token y endpoints JSON para operaciones del mantenedor.
+- Carga masiva de calificaciones mediante archivos CSV (`CSV_MONTOS` y `CSV_FACTORES`).
+- API de autenticación con JWT y endpoints JSON para operaciones del mantenedor.
 
 ## Calificaciones tributarias
 
-El cálculo automático aplica a los factores 8–33 a partir de montos homologados;
-el denominador suma los montos 8–19. Se redondean a 8 decimales, no pueden
-superar 1 y su suma de 8–19 no puede superar 1. Si el denominador es cero, se
-informa el error y no se generan factores. La plantilla de carga contempla los
-factores 8–37 (30 columnas); 34–37 son valores manuales sin fórmula homologada.
-El factor 19B se ingresa manualmente en pantalla y queda fuera del CSV.
+El cálculo automático aplica a los factores 8–33 a partir de montos homologados; el denominador suma los montos 8–19. Se redondean a 8 decimales, no pueden superar 1 y la suma de los factores 8–19 no puede superar 1. Si el denominador es cero, se informa el error (HTTP 422) y no se generan factores. La plantilla de carga contempla los factores 8–37 (30 columnas); 34–37 son valores manuales sin fórmula homologada. El factor 19B se ingresa manualmente en pantalla y queda fuera del CSV.
 
 El mantenedor permite:
 
@@ -51,27 +47,13 @@ El mantenedor permite:
 - **Modificar (`PUT`):** actualizar calificaciones propias del corredor o generar una copia local (*override*) cuando se edita un registro global de Bolsa/Sistema sin alterar el original.
 - **Copiar (`POST`):** duplicar una calificación existente sugiriendo automáticamente la siguiente secuencia de evento.
 - **Eliminar (`DELETE`):** realizar borrado lógico (`eliminado = True`) sobre registros locales del corredor, conservando la trazabilidad en `LogAuditoria`.
-
-Las cargas masivas CSV (`Carga x factor` y `Carga x monto`) quedan pendientes para la siguiente iteración.
+- **Carga masiva CSV (`POST`):** importar archivos UTF-8 separados por punto y coma (`;`) o coma (`,`) en modalidad **Carga x monto** (`CSV_MONTOS`) y **Carga x factor** (`CSV_FACTORES`), validando fila por fila y registrando el resultado en `CargaArchivo` y `CargaDetalle`.
 
 ### Decisión de formulario para el cálculo de montos
 
-El cálculo automático se limita al **Certificado 70 / 1948**, usando la
-homologación de la hoja `3.2 Homologacion columnas`: factores 8–33 y montos
-8–19 como denominador. La sección de **Certificado 44 / 1922** es una
-homologación distinta y no se procesa con esa fórmula. La referencia a **DJ1949**
-en `3.TIpos de datos` no queda vinculada de forma inequívoca a estas columnas;
-por tanto, no se calcula automáticamente hasta confirmar su correspondencia.
-Los montos sin homologación aplicable deben mantenerse en ingreso manual.
+El cálculo automático se limita al **Certificado 70 / 1948**, usando la homologación de la hoja `3.2 Homologacion columnas`: factores 8–33 y montos 8–19 como denominador. La sección de **Certificado 44 / 1922** es una homologación distinta y no se procesa con esa fórmula. La referencia a **DJ1949** en `3.TIpos de datos` no queda vinculada de forma inequívoca a estas columnas; por tanto, no se calcula automáticamente hasta confirmar su correspondencia. Los montos sin homologación aplicable deben mantenerse en ingreso manual.
 
-El Excel exige una llave para identificar y actualizar calificaciones, pero no
-especifica sus componentes. La implementación actual usa provisionalmente
-corredor, mercado, ejercicio, instrumento, fecha de pago, secuencia del evento,
-número de dividendo y tipo de sociedad como llave técnica; esta composición no
-está confirmada por la fuente. Las calificaciones del corredor son locales y
-prevalecen sobre las de Bolsa sin modificar el registro global. La auditoría
-conserva la identidad registrada, el actor, el origen, el método de ingreso y
-los valores anteriores y nuevos.
+El Excel exige una llave para identificar y actualizar calificaciones, pero no especifica sus componentes. La implementación actual usa provisionalmente corredor, mercado, ejercicio, instrumento, fecha de pago, secuencia del evento, número de dividendo y tipo de sociedad como llave técnica; esta composición no está confirmada por la fuente. Las calificaciones del corredor son locales y prevalecen sobre las de Bolsa sin modificar el registro global. La auditoría conserva la identidad registrada, el actor, el origen, el método de ingreso y los valores anteriores y nuevos.
 
 ## Endpoints del mantenedor
 
@@ -79,9 +61,28 @@ los valores anteriores y nuevos.
 | :--- | :--- | :--- |
 | `POST` | `/calificaciones/calcular/` | Calcula factores 8–33 a partir de los montos 8–33 |
 | `POST` | `/calificaciones/ingresar/` | Crea una nueva calificación local y audita `CREAR` |
+| `POST` | `/calificaciones/cargar-csv/` | Procesa carga masiva CSV (`CSV_MONTOS` o `CSV_FACTORES`) |
 | `GET` | `/calificaciones/<id>/detalle/` | Devuelve datos básicos, montos y factores en JSON |
 | `PUT` | `/calificaciones/<id>/modificar/` | Actualiza un registro local o crea copia local sobre Bolsa |
 | `DELETE` | `/calificaciones/<id>/eliminar/` | Marca como eliminada (`eliminado = True`) una calificación local |
+
+## Pruebas automatizadas y Postman
+
+### Suite Django (`correr_tests.bat`)
+
+Para ejecutar la suite completa de 48 pruebas automatizadas contra MySQL local (`accounts`: 25, `calificaciones`: 20, `home`: 3), ejecuta `correr_tests.bat` o:
+
+```powershell
+python manage.py test -v 2
+```
+
+### Colección Postman y archivos CSV
+
+En la carpeta `postman/` se incluyen:
+
+- `Tribu_Calificaciones.postman_collection.json`: colección oficial con autenticación Bearer JWT automática (`0.1 Login JWT` → `7. Eliminar Calificación`).
+- `prueba_carga_montos.csv`: lote de prueba por montos (`CSV_MONTOS`, 2 filas válidas y 1 fila de error controlado por denominador cero).
+- `prueba_carga_factores.csv`: lote de prueba por factores (`CSV_FACTORES`, 2 filas válidas y 1 fila de error controlado por suma 8–19 > 1).
 
 ## Autenticación JWT y sesiones
 

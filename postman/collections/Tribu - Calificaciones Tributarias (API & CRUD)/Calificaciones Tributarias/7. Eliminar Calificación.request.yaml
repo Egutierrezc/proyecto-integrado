@@ -1,0 +1,4 @@
+$kind: http-request
+url: "{{base_url}}/calificaciones/{{calificacion_id}}/eliminar/"
+method: DELETE
+order: 7000

@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{base_url}}/calificaciones/ingresar/"
+method: POST
+body:
+  type: urlencoded
+  content:
+    market: ACN
+    instrument: BSANTANDER
+    description: Ingreso manual factores Postman
+    payment_date: 2026-04-22
+    event_sequence: "10501"
+    tipo_sociedad: A
+    dividend_number: "11"
+    historical_value: "2500000"
+    exercise: "2026"
+    update_factor: "1.0110"
+    entry_mode: factors
+    factor_8: "0.75000000"
+    factor_11: "0.25000000"
+    factor_35: "0.12000000"
+    factor_19B: "0.05000000"
+order: 3000

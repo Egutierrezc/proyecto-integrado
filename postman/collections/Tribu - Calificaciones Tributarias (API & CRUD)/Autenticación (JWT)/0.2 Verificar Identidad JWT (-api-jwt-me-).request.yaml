@@ -1,0 +1,5 @@
+$kind: http-request
+name: 0.2 Verificar Identidad JWT (/api/jwt/me/)
+url: "{{base_url}}/api/jwt/me/"
+method: GET
+order: 2000

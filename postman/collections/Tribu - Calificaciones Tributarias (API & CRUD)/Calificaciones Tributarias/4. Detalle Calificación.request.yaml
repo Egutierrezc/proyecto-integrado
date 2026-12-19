@@ -1,0 +1,4 @@
+$kind: http-request
+url: "{{base_url}}/calificaciones/{{calificacion_id}}/detalle/"
+method: GET
+order: 4000

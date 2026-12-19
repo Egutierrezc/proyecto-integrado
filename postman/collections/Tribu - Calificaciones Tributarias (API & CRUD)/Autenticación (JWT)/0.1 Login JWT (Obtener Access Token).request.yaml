@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{base_url}}/api/jwt/login/"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+        "username": "tu_usuario_o_correo@empresa.com",
+        "password": "TuPassword"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      if (pm.response.code === 200) {
+          const data = pm.response.json();
+          pm.collectionVariables.set('access_token', data.access);
+          console.log('Access token guardado en variable de colección.');
+      }
+    language: text/javascript
+order: 1000
