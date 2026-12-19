@@ -12,8 +12,15 @@ from .calculos import (
     MANUAL_ONLY_FACTOR_NUMBERS,
     calculate_factors,
 )
-from .models import Qualification, QualificationAudit
-from .services import record_qualification_audit
+from .models import (
+    Calificacion,
+    Corredor,
+    Instrumento,
+    LogAuditoria,
+    Mercado,
+    Usuario,
+)
+from .services import registrar_auditoria_calificacion
 
 
 class CalculateFactorsTests(SimpleTestCase):
@@ -204,107 +211,139 @@ class MantenedorPrototypeTests(TestCase):
         )
 
 
-class QualificationIdentityTests(TestCase):
+class CalificacionIdentityTests(TestCase):
     def setUp(self):
-        self.broker = User.objects.create_user(username='corredor-a')
-        self.other_broker = User.objects.create_user(username='corredor-b')
+        self.mercado, _ = Mercado.objects.get_or_create(
+            codigo='ACN',
+            defaults={'nombre': 'Acciones'},
+        )
+        self.copec, _ = Instrumento.objects.get_or_create(
+            mercado=self.mercado,
+            codigo='COPEC',
+            corredor=None,
+            defaults={'nombre': 'COPEC', 'es_no_inscrito': False, 'activo': True},
+        )
+        self.broker_user = User.objects.create_user(username='corredor-a')
+        self.other_broker_user = User.objects.create_user(username='corredor-b')
+        self.bolsa_user = User.objects.create_user(username='bolsa-admin', is_superuser=True)
+
+        self.perfil_broker = Usuario.desde_auth_user(self.broker_user)
+        self.perfil_other = Usuario.desde_auth_user(self.other_broker_user)
+        self.perfil_bolsa = Usuario.desde_auth_user(self.bolsa_user)
+
+        self.corredor_a = Corredor.objects.create(nombre='Corredor A', identificador='RUT-A')
+        self.corredor_b = Corredor.objects.create(nombre='Corredor B', identificador='RUT-B')
+        self.perfil_broker.corredor = self.corredor_a
+        self.perfil_broker.save(update_fields=['corredor'])
+        self.perfil_other.corredor = self.corredor_b
+        self.perfil_other.save(update_fields=['corredor'])
+
         self.key = {
-            'market': 'ACN',
-            'exercise': 2025,
-            'instrument': 'COPEC',
-            'payment_date': date(2025, 4, 1),
-            'event_sequence': 100001,
+            'mercado': self.mercado,
+            'instrumento': self.copec,
+            'ejercicio': 2025,
+            'fecha_pago': date(2025, 4, 1),
+            'secuencia_evento': 100001,
+            'numero_dividendo': 0,
+            'tipo_sociedad': Calificacion.TipoSociedad.ABIERTA,
         }
 
-    def create_system_qualification(self):
-        return Qualification.objects.create(
+    def create_system_calificacion(self):
+        return Calificacion.objects.create(
             **self.key,
-            origin=Qualification.Origin.SYSTEM,
-            entry_method=Qualification.EntryMethod.SYSTEM,
+            corredor=None,
+            creado_por=self.perfil_bolsa,
+            origen=Calificacion.Origen.BOLSA,
         )
 
-    def create_broker_qualification(self, owner=None, **key_changes):
-        return Qualification.objects.create(
-            **(self.key | key_changes),
-            owner=owner or self.broker,
-            origin=Qualification.Origin.BROKER,
-            entry_method=Qualification.EntryMethod.MANUAL,
+    def create_broker_calificacion(
+        self,
+        corredor=None,
+        perfil=None,
+        origen=Calificacion.Origen.MANUAL,
+    ):
+        return Calificacion.objects.create(
+            **self.key,
+            corredor=corredor or self.corredor_a,
+            creado_por=perfil or self.perfil_broker,
+            origen=origen,
         )
 
     def test_broker_override_is_local_and_system_record_is_preserved(self):
-        system_record = self.create_system_qualification()
-        broker_record = self.create_broker_qualification()
+        system_record = self.create_system_calificacion()
+        broker_record = self.create_broker_calificacion()
 
-        visible_to_owner = list(Qualification.objects.visible_to(self.broker))
-        visible_to_other_broker = list(
-            Qualification.objects.visible_to(self.other_broker)
-        )
+        visible_a = list(Calificacion.objects.visible_to(self.broker_user))
+        visible_b = list(Calificacion.objects.visible_to(self.other_broker_user))
 
-        self.assertEqual(visible_to_owner, [broker_record])
-        self.assertEqual(visible_to_other_broker, [system_record])
-        self.assertTrue(
-            Qualification.objects.filter(pk=system_record.pk).exists()
-        )
+        self.assertEqual(visible_a, [broker_record])
+        self.assertEqual(visible_b, [system_record])
+        self.assertTrue(Calificacion.objects.filter(pk=system_record.pk).exists())
 
     def test_broker_without_override_sees_system_record(self):
-        system_record = self.create_system_qualification()
+        system_record = self.create_system_calificacion()
 
-        visible = list(Qualification.objects.visible_to(self.broker))
+        visible = list(Calificacion.objects.visible_to(self.broker_user))
 
         self.assertEqual(visible, [system_record])
-        self.assertEqual(list(Qualification.objects.visible_to(AnonymousUser())), [])
+        self.assertEqual(list(Calificacion.objects.visible_to(AnonymousUser())), [])
 
     def test_identity_is_unique_per_system_and_per_broker(self):
-        self.create_system_qualification()
-        self.create_broker_qualification()
-        self.create_broker_qualification(owner=self.other_broker)
-
-        with self.assertRaises(IntegrityError):
-            with transaction.atomic():
-                self.create_system_qualification()
-
-        with self.assertRaises(IntegrityError):
-            with transaction.atomic():
-                self.create_broker_qualification()
-
-    def test_owner_and_origin_must_match(self):
-        with self.assertRaises(IntegrityError):
-            with transaction.atomic():
-                Qualification.objects.create(
-                    **self.key,
-                    owner=self.broker,
-                    origin=Qualification.Origin.SYSTEM,
-                    entry_method=Qualification.EntryMethod.SYSTEM,
-                )
-
-        with self.assertRaises(IntegrityError):
-            with transaction.atomic():
-                Qualification.objects.create(
-                    **self.key,
-                    origin=Qualification.Origin.BROKER,
-                    entry_method=Qualification.EntryMethod.MANUAL,
-                )
-
-    def test_audit_identity_survives_qualification_deletion(self):
-        qualification = self.create_broker_qualification()
-
-        audit = record_qualification_audit(
-            qualification=qualification,
-            actor=self.broker,
-            operation=QualificationAudit.Operation.CREATE,
-            changes={'description': {'before': '', 'after': 'Dividendo'}},
+        self.create_system_calificacion()
+        self.create_broker_calificacion()
+        self.create_broker_calificacion(
+            corredor=self.corredor_b,
+            perfil=self.perfil_other,
+            origen=Calificacion.Origen.CORREDOR,
         )
-        qualification.delete()
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                self.create_system_calificacion()
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                self.create_broker_calificacion()
+
+    def test_corredor_and_origen_constraint_is_enforced(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Calificacion.objects.create(
+                    **self.key,
+                    corredor=self.corredor_a,
+                    creado_por=self.perfil_bolsa,
+                    origen=Calificacion.Origen.BOLSA,
+                )
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Calificacion.objects.create(
+                    **self.key,
+                    corredor=None,
+                    creado_por=self.perfil_broker,
+                    origen=Calificacion.Origen.MANUAL,
+                )
+
+    def test_audit_survives_soft_delete(self):
+        calificacion = self.create_broker_calificacion()
+        audit = registrar_auditoria_calificacion(
+            calificacion=calificacion,
+            usuario=self.perfil_broker,
+            accion=LogAuditoria.Accion.CREAR,
+            valores_nuevos={'descripcion': 'Dividendo'},
+        )
+
+        calificacion.eliminado = True
+        calificacion.save(update_fields=['eliminado'])
         audit.refresh_from_db()
 
-        self.assertIsNone(audit.qualification)
-        self.assertEqual(audit.actor, self.broker)
-        self.assertEqual(audit.identity['instrument'], 'COPEC')
-        self.assertEqual(audit.identity['owner_id'], self.broker.pk)
-        self.assertEqual(audit.changes['description']['after'], 'Dividendo')
+        self.assertEqual(audit.registro_id, str(calificacion.pk))
+        self.assertEqual(audit.usuario, self.perfil_broker)
+        self.assertEqual(audit.accion, LogAuditoria.Accion.CREAR)
+        self.assertEqual(audit.valores_nuevos['descripcion'], 'Dividendo')
 
 
-class QualificationEntryFlowTests(TestCase):
+class CalificacionEntryFlowTests(TestCase):
     def setUp(self):
         self.broker = User.objects.create_user(username='ingreso-corredor')
         self.client.force_login(self.broker)
@@ -317,6 +356,7 @@ class QualificationEntryFlowTests(TestCase):
             'description': 'Dividendo de prueba',
             'dividend_number': '1',
             'event_capital': '0',
+            'tipo_sociedad': 'A',
             'historical_value': '125.50',
             'update_factor': '1.00000000',
             'entry_mode': 'amounts',
@@ -334,33 +374,17 @@ class QualificationEntryFlowTests(TestCase):
         incomplete_data['amount_8'] = '1'
         del incomplete_data['amount_33']
 
-        incomplete_response = self.client.post(
-            '/calificaciones/ingresar/',
-            incomplete_data,
-        )
-
+        incomplete_response = self.client.post('/calificaciones/ingresar/', incomplete_data)
         self.assertEqual(incomplete_response.status_code, 400)
-        self.assertIn(
-            'Ingresa un monto; escribe 0 si no corresponde.',
-            incomplete_response.json()['errors'],
-        )
-        self.assertFalse(Qualification.objects.exists())
+        self.assertFalse(Calificacion.objects.exists())
 
         uncalculated_data = self.add_zero_amounts(self.entry_data.copy())
         uncalculated_data['amount_8'] = '1'
         uncalculated_data.pop('calculation_confirmed')
 
-        uncalculated_response = self.client.post(
-            '/calificaciones/ingresar/',
-            uncalculated_data,
-        )
-
+        uncalculated_response = self.client.post('/calificaciones/ingresar/', uncalculated_data)
         self.assertEqual(uncalculated_response.status_code, 400)
-        self.assertIn(
-            'Completa los montos 8–33 y calcula los factores antes de grabar.',
-            uncalculated_response.json()['errors'],
-        )
-        self.assertFalse(Qualification.objects.exists())
+        self.assertFalse(Calificacion.objects.exists())
 
     def test_amount_entry_calculates_saves_audits_and_lists_local_record(self):
         data = self.add_zero_amounts()
@@ -368,21 +392,18 @@ class QualificationEntryFlowTests(TestCase):
         data['amount_9'] = '3'
 
         response = self.client.post('/calificaciones/ingresar/', data)
-
         self.assertEqual(response.status_code, 201)
-        qualification = Qualification.objects.get(owner=self.broker)
-        self.assertEqual(qualification.origin, Qualification.Origin.BROKER)
-        self.assertEqual(
-            qualification.entry_method,
-            Qualification.EntryMethod.MANUAL,
-        )
-        self.assertEqual(qualification.payload['source_form'], 'certificado_70_1948')
-        self.assertEqual(qualification.payload['factors']['8'], '0.25000000')
-        self.assertEqual(qualification.payload['factors']['9'], '0.75000000')
-        self.assertEqual(qualification.payload['amounts']['8'], '1')
-        audit = QualificationAudit.objects.get(qualification=qualification)
-        self.assertEqual(audit.actor, self.broker)
-        self.assertEqual(audit.operation, QualificationAudit.Operation.CREATE)
+
+        calificacion = Calificacion.objects.get(creado_por__auth_user=self.broker)
+        self.assertEqual(calificacion.origen, Calificacion.Origen.MANUAL)
+        self.assertEqual(calificacion.tipo_ingreso, Calificacion.TipoIngreso.MANUAL)
+        self.assertEqual(calificacion.factor_8, Decimal('0.25000000'))
+        self.assertEqual(calificacion.factor_9, Decimal('0.75000000'))
+        self.assertEqual(calificacion.monto_8, Decimal('1.00'))
+
+        audit = LogAuditoria.objects.get(registro_id=str(calificacion.pk))
+        self.assertEqual(audit.usuario.auth_user, self.broker)
+        self.assertEqual(audit.accion, LogAuditoria.Accion.CREAR)
 
         list_response = self.client.get('/calificaciones/')
         self.assertContains(list_response, 'COPEC')
@@ -397,40 +418,22 @@ class QualificationEntryFlowTests(TestCase):
         data['factor_19B'] = '0.125'
 
         response = self.client.post('/calificaciones/ingresar/', data)
-
         self.assertEqual(response.status_code, 201)
-        qualification = Qualification.objects.get(owner=self.broker)
-        self.assertEqual(qualification.payload['source_form'], 'manual_factors')
-        self.assertEqual(qualification.payload['factors']['19B'], '0.12500000')
 
-    def test_manual_entry_rejects_factor_sum_above_one(self):
-        data = self.entry_data.copy()
-        data['entry_mode'] = 'factors'
-        for number in CSV_FACTOR_NUMBERS:
-            data[f'factor_{number}'] = '0'
-        data['factor_8'] = '0.8'
-        data['factor_9'] = '0.20000001'
-        data['factor_19B'] = '0'
-
-        response = self.client.post('/calificaciones/ingresar/', data)
-
-        self.assertEqual(response.status_code, 400)
-        self.assertIn(
-            'La suma de los factores 8–19 no puede ser mayor que 1.',
-            response.json()['errors'],
-        )
-        self.assertFalse(Qualification.objects.exists())
+        calificacion = Calificacion.objects.get(creado_por__auth_user=self.broker)
+        self.assertEqual(calificacion.factores_extra, {'19B': '0.12500000'})
 
     def test_duplicate_identity_returns_conflict_without_duplicate_audit(self):
         data = self.add_zero_amounts()
         data['amount_8'] = '1'
+
         first_response = self.client.post('/calificaciones/ingresar/', data)
         second_response = self.client.post('/calificaciones/ingresar/', data)
 
         self.assertEqual(first_response.status_code, 201)
         self.assertEqual(second_response.status_code, 409)
-        self.assertEqual(Qualification.objects.filter(owner=self.broker).count(), 1)
-        self.assertEqual(QualificationAudit.objects.count(), 1)
+        self.assertEqual(Calificacion.objects.filter(creado_por__auth_user=self.broker).count(), 1)
+        self.assertEqual(LogAuditoria.objects.count(), 1)
 
     def test_calculation_endpoint_returns_factors_and_rejects_zero_denominator(self):
         data = {

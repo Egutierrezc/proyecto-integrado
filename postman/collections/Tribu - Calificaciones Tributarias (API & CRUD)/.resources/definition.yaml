@@ -1,0 +1,13 @@
+$kind: collection
+description: Colección oficial para probar autenticación JWT y los endpoints del mantenedor de calificaciones tributarias de Tribu.
+variables:
+  base_url: http://127.0.0.1:8000
+  access_token: ""
+  calificacion_id: "1"
+  csrf_token: ""
+auth:
+  - id: 84fdfad6-98f5-497a-89df-6e9c3a29b894
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{access_token}}"

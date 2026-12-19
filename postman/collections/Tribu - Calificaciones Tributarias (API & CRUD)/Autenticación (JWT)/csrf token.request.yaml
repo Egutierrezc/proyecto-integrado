@@ -1,0 +1,12 @@
+$kind: http-request
+url: http://127.0.0.1:8000/calificaciones/
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      const csrf = pm.cookies.get('csrftoken');
+      if (csrf) {
+          pm.collectionVariables.set('csrf_token', csrf);
+      }
+    language: text/javascript
+order: 3000
